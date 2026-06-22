@@ -1,0 +1,6 @@
+(* sml-raft: public library basis. Re-exports the vendored sml-prng
+   plus the raft sources, so a consumer gets the Raft structure. *)
+
+$(SML_LIB)/basis/basis.mlb
+
+sources.mlb

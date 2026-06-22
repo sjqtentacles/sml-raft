@@ -1,0 +1,9 @@
+(* Source files for sml-raft, in dependency order. Pulls in the vendored
+   sml-prng sources (SplitMix64 used for election-timeout jitter). *)
+
+$(SML_LIB)/basis/basis.mlb
+
+../sml-prng/prng.mlb
+
+raft.sig
+raft.sml
