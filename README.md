@@ -68,6 +68,32 @@ val s4 = Raft.applyAppendResp (s3, 1, 1)
 val s5 = Raft.applyAppendResp (s4, 2, 1)   (* commitIndex now 1 *)
 ```
 
+## Example
+
+`make example` builds and runs [`examples/demo.sml`](examples/demo.sml), which
+drives a 3-node cluster through log operations, a leader election (via a
+fixed number of logical ticks), log replication, the majority-commit rule,
+and a stale-term step-down, all with explicit, hand-built messages and no
+wall clock (output is byte-identical under MLton and Poly/ML):
+
+```
+RaftLog:
+  lastIndex=3 lastTerm=2 termAt(2)=1
+  slice(1,3) = [(1,1,set x=1),(2,1,set y=2),(3,2,set x=3)]
+  overwriteFrom(3) -> [(1,1,a),(2,1,b),(3,2,fresh)]
+
+majority(3) = 2
+Node 0 init: role=Follower term=0
+After 4 logical ticks: role=Candidate term=1 votedFor=0 RequestVotes-emitted=2
+After 1 vote from peer 1 (majority reached): role=Leader heartbeats-emitted=2
+Client request 'cmd1' -> index=1 ok=true
+commitIndex after 1 ack  = 1
+commitIndex after 2 acks = 1 (majority reached)
+peersState = [(1:next=2,match=1),(2:next=2,match=1)]
+
+Higher-term RequestVote from peer 1 -> role=Follower term=2
+```
+
 ## Building and testing
 
 ```sh
