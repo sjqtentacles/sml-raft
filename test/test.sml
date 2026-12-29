@@ -327,6 +327,27 @@ struct
       val () = checkInt "in the first term" (1, Raft.currentTermOf n1)
       val n2 = request (n1, "x")
       val () = checkInt "commits alone" (1, Raft.commitIndexOf n2)
+
+      val () = section "a refused vote does not restart the election timer"
+      val cfg5 = {clusterSize = 3, electionMin = 5, electionMax = 5, heartbeatTicks = 1}
+      fun ticks5 (0, s) = s
+        | ticks5 (n, s) = ticks5 (n - 1, #1 (Raft.tick cfg5 s))
+      (* one entry of term 1 in the log, and four of the five ticks gone *)
+      val r0 = ticks5 (4, #1 (Raft.step (Raft.init cfg5 0 [1, 2] 0w42,
+                                         ae (1, 0, 0, [ent (1, 1, "a")], 0))))
+      fun askVote (lastIdx, lastTm) =
+        #1 (Raft.stepSender (r0, 1, Raft.RequestVote
+              {term = 2, candidateId = 1, lastLogIndex = lastIdx, lastLogTerm = lastTm}))
+      val refused = askVote (0, 0)
+      val () = checkBool "older log: refused" (true, Raft.votedForOf refused = NONE)
+      val () = checkInt "the higher term is adopted" (2, Raft.currentTermOf refused)
+      val () = checkBool "the fifth tick starts an election" (true,
+        isCandidate (ticks5 (1, refused)))
+      val given = askVote (1, 1)
+      val () = checkBool "same log: granted" (true, Raft.votedForOf given = SOME 1)
+      val () = checkBool "a granted vote restarts the timer" (false,
+        isCandidate (ticks5 (4, given)))
+      val () = checkBool "for five ticks" (true, isCandidate (ticks5 (5, given)))
     in
       ()
     end

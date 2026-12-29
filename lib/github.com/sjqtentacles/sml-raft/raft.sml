@@ -429,14 +429,9 @@ struct
         else
           let
             val s1 =
+              (* the election timer restarts only if the vote is granted, below *)
               if term > #currentTerm s then
-                setVotedFor
-                  (setRole
-                     (setCurrentTerm
-                        (setElectionTimer s 0)
-                        term)
-                     Follower)
-                  NONE
+                setVotedFor (setRole (setCurrentTerm s term) Follower) NONE
               else s
             val canVote =
               case #votedFor s1 of
