@@ -211,6 +211,27 @@ struct
       val (e3, _) = Raft.step (e1, ae (2, 1, 1, [ent (2, 2, "y")], 2))
       val () = checkInt "last new entry is committed" (2, Raft.commitIndexOf e3)
 
+      val () = section "previous entry must exist"
+      val minInt = ~1073741824 - 1073741824
+      fun refuses name (s, prevIdx, m) =
+        let
+          val (s', r) = Raft.step (s, ae (1, prevIdx, 0, [ent (prevIdx, 1, "x")], 9))
+        in
+          checkBool (name ^ ": rejected") (true, isResp (false, m) r);
+          checkInt (name ^ ": log unchanged") (lastOf s, lastOf s');
+          checkInt (name ^ ": nothing committed")
+            (Raft.commitIndexOf s, Raft.commitIndexOf s')
+        end
+        handle Overflow => checkBool (name ^ ": no Overflow") (true, false)
+      val () = refuses "gap after an empty log" (fresh, 5, 0)
+      val () = refuses "one past an empty log" (fresh, 1, 0)
+      val () = refuses "gap after three entries" (d5, 5, 3)
+      val () = refuses "one past three entries" (d5, 4, 3)
+      val () = refuses "negative" (fresh, ~1, 0)
+      val () = refuses "most negative" (fresh, minInt, 0)
+      val (p1, _) = Raft.step (d5, ae (1, 3, 1, [ent (4, 1, "d")], 0))
+      val () = checkInt "the last entry itself is accepted" (4, lastOf p1)
+
       val () = section "votes are counted per peer"
       val grant = Raft.RequestVoteResp {term = 1, granted = true}
       val (v1, _) = Raft.stepSender (s1, 1, grant)
