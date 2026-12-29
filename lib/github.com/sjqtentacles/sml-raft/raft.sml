@@ -128,7 +128,7 @@ struct
     , electionTimer : int
     , electionDeadline : int
     , heartbeatTimer : int
-    , votes         : int
+    , votesFrom     : int list   (* who granted this term, self included *)
     , peersState    : (int * peerState) list
     , seed          : R.state
     }
@@ -148,67 +148,67 @@ struct
         currentTerm = #currentTerm s, votedFor = #votedFor s, log = #log s,
         commitIndex = #commitIndex s, lastApplied = #lastApplied s,
         electionTimer = #electionTimer s, electionDeadline = #electionDeadline s,
-        heartbeatTimer = #heartbeatTimer s, votes = #votes s,
+        heartbeatTimer = #heartbeatTimer s, votesFrom = #votesFrom s,
         peersState = #peersState s, seed = #seed s }
   fun setCurrentTerm   (s : state) v = { id = #id s, peers = #peers s, role = #role s,
         currentTerm = v, votedFor = #votedFor s, log = #log s,
         commitIndex = #commitIndex s, lastApplied = #lastApplied s,
         electionTimer = #electionTimer s, electionDeadline = #electionDeadline s,
-        heartbeatTimer = #heartbeatTimer s, votes = #votes s,
+        heartbeatTimer = #heartbeatTimer s, votesFrom = #votesFrom s,
         peersState = #peersState s, seed = #seed s }
   fun setVotedFor      (s : state) v = { id = #id s, peers = #peers s, role = #role s,
         currentTerm = #currentTerm s, votedFor = v, log = #log s,
         commitIndex = #commitIndex s, lastApplied = #lastApplied s,
         electionTimer = #electionTimer s, electionDeadline = #electionDeadline s,
-        heartbeatTimer = #heartbeatTimer s, votes = #votes s,
+        heartbeatTimer = #heartbeatTimer s, votesFrom = #votesFrom s,
         peersState = #peersState s, seed = #seed s }
   fun setLog           (s : state) v = { id = #id s, peers = #peers s, role = #role s,
         currentTerm = #currentTerm s, votedFor = #votedFor s, log = v,
         commitIndex = #commitIndex s, lastApplied = #lastApplied s,
         electionTimer = #electionTimer s, electionDeadline = #electionDeadline s,
-        heartbeatTimer = #heartbeatTimer s, votes = #votes s,
+        heartbeatTimer = #heartbeatTimer s, votesFrom = #votesFrom s,
         peersState = #peersState s, seed = #seed s }
   fun setCommitIndex   (s : state) v = { id = #id s, peers = #peers s, role = #role s,
         currentTerm = #currentTerm s, votedFor = #votedFor s, log = #log s,
         commitIndex = v, lastApplied = #lastApplied s,
         electionTimer = #electionTimer s, electionDeadline = #electionDeadline s,
-        heartbeatTimer = #heartbeatTimer s, votes = #votes s,
+        heartbeatTimer = #heartbeatTimer s, votesFrom = #votesFrom s,
         peersState = #peersState s, seed = #seed s }
   fun setElectionTimer (s : state) v = { id = #id s, peers = #peers s, role = #role s,
         currentTerm = #currentTerm s, votedFor = #votedFor s, log = #log s,
         commitIndex = #commitIndex s, lastApplied = #lastApplied s,
         electionTimer = v, electionDeadline = #electionDeadline s,
-        heartbeatTimer = #heartbeatTimer s, votes = #votes s,
+        heartbeatTimer = #heartbeatTimer s, votesFrom = #votesFrom s,
         peersState = #peersState s, seed = #seed s }
   fun setElectionDeadline (s : state) v = { id = #id s, peers = #peers s, role = #role s,
         currentTerm = #currentTerm s, votedFor = #votedFor s, log = #log s,
         commitIndex = #commitIndex s, lastApplied = #lastApplied s,
         electionTimer = #electionTimer s, electionDeadline = v,
-        heartbeatTimer = #heartbeatTimer s, votes = #votes s,
+        heartbeatTimer = #heartbeatTimer s, votesFrom = #votesFrom s,
         peersState = #peersState s, seed = #seed s }
   fun setHeartbeatTimer (s : state) v = { id = #id s, peers = #peers s, role = #role s,
         currentTerm = #currentTerm s, votedFor = #votedFor s, log = #log s,
         commitIndex = #commitIndex s, lastApplied = #lastApplied s,
         electionTimer = #electionTimer s, electionDeadline = #electionDeadline s,
-        heartbeatTimer = v, votes = #votes s,
+        heartbeatTimer = v, votesFrom = #votesFrom s,
         peersState = #peersState s, seed = #seed s }
-  fun setVotes         (s : state) v = { id = #id s, peers = #peers s, role = #role s,
+  fun setVotesFrom     (s : state) v = { id = #id s, peers = #peers s, role = #role s,
         currentTerm = #currentTerm s, votedFor = #votedFor s, log = #log s,
         commitIndex = #commitIndex s, lastApplied = #lastApplied s,
         electionTimer = #electionTimer s, electionDeadline = #electionDeadline s,
-        heartbeatTimer = #heartbeatTimer s, votes = v,
+        heartbeatTimer = #heartbeatTimer s, votesFrom = v,
         peersState = #peersState s, seed = #seed s }
   fun setPeersState    (s : state) v = { id = #id s, peers = #peers s, role = #role s,
         currentTerm = #currentTerm s, votedFor = #votedFor s, log = #log s,
         commitIndex = #commitIndex s, lastApplied = #lastApplied s,
         electionTimer = #electionTimer s, electionDeadline = #electionDeadline s,
-        heartbeatTimer = #heartbeatTimer s, votes = #votes s,
+        heartbeatTimer = #heartbeatTimer s, votesFrom = #votesFrom s,
         peersState = v, seed = #seed s }
   fun setSeed          (s : state) v = { id = #id s, peers = #peers s, role = #role s,
         currentTerm = #currentTerm s, votedFor = #votedFor s, log = #log s,
         commitIndex = #commitIndex s, lastApplied = #lastApplied s,
         electionTimer = #electionTimer s, electionDeadline = #electionDeadline s,
-        heartbeatTimer = #heartbeatTimer s, votes = #votes s,
+        heartbeatTimer = #heartbeatTimer s, votesFrom = #votesFrom s,
         peersState = #peersState s, seed = v }
 
   (* Draw a fresh election deadline in [min, max] from the PRNG state. *)
@@ -231,7 +231,7 @@ struct
       , electionTimer = 0
       , electionDeadline = dl
       , heartbeatTimer = 0
-      , votes         = 0
+      , votesFrom     = []
       , peersState    = []
       , seed          = s'
       }
@@ -258,44 +258,16 @@ struct
       setPeersState s (go ps)
     end
 
+  fun isPeer (s : state) peerId = List.exists (fn p => p = peerId) (#peers s)
+  fun hasVoteFrom (s : state) peerId =
+    List.exists (fn p => p = peerId) (#votesFrom s)
+
   fun getPeer s peerId =
     case List.find (fn (k, _) => k = peerId) (#peersState s) of
         SOME (_, v) => v
       | NONE => {nextIndex = 0, matchIndex = 0}
 
   (* ---- Elections ---- *)
-
-  (* A candidate starts a new election: increment term, vote for self,
-     reset votes to 1, draw a new deadline, send RequestVote to all peers. *)
-  fun startElection (cfg : config) s =
-    let
-      val newTerm = #currentTerm s + 1
-      val (dl, s') = newDeadline cfg (#seed s)
-      val lastLogIdx = lastIndex (#log s)
-      val lastLogTm = lastTerm (#log s)
-      val rvps =
-        List.map
-          (fn p =>
-             RequestVote
-               { term = newTerm
-               , candidateId = #id s
-               , lastLogIndex = lastLogIdx
-               , lastLogTerm = lastLogTm })
-          (#peers s)
-      val s1 =
-        setVotedFor
-          (setVotes
-             (setElectionDeadline
-                (setElectionTimer
-                   (setCurrentTerm (setRole s Candidate) newTerm)
-                   0)
-                dl)
-             1)
-          (SOME (#id s))
-      val s2 = setSeed s1 s'
-    in
-      (s2, rvps)
-    end
 
   (* Become leader: reset peersState with nextIndex = lastIndex+1,
      matchIndex = 0; emit initial heartbeats. *)
@@ -323,7 +295,59 @@ struct
       (s1, heartbeats)
     end
 
+  (* A candidate starts a new election: increment term, vote for self only,
+     draw a new deadline, send RequestVote to all peers. With no peers its own
+     vote is already a majority, so it becomes leader at once. *)
+  fun startElection (cfg : config) s =
+    let
+      val newTerm = #currentTerm s + 1
+      val (dl, s') = newDeadline cfg (#seed s)
+      val lastLogIdx = lastIndex (#log s)
+      val lastLogTm = lastTerm (#log s)
+      val rvps =
+        List.map
+          (fn p =>
+             RequestVote
+               { term = newTerm
+               , candidateId = #id s
+               , lastLogIndex = lastLogIdx
+               , lastLogTerm = lastLogTm })
+          (#peers s)
+      val s1 =
+        setVotedFor
+          (setVotesFrom
+             (setElectionDeadline
+                (setElectionTimer
+                   (setCurrentTerm (setRole s Candidate) newTerm)
+                   0)
+                dl)
+             [#id s])
+          (SOME (#id s))
+      val s2 = setSeed s1 s'
+    in
+      if List.null (#peers s) then becomeLeader s2 else (s2, rvps)
+    end
+
   (* ---- AppendEntries handling (receiver) ---- *)
+
+  (* Index a follower reports when it rejects an AppendEntries: the last entry
+     that could still match the leader's log. *)
+  fun rejectIdx (log, prevLogIndex) =
+    Int.max (0, Int.min (lastIndex log, prevLogIndex - 1))
+
+  (* Figure 2, receiver steps 3-4: skip the new entries already present with the
+     same term, truncate at the first conflict, append what is left. A
+     duplicated or delayed message therefore never shortens the log. *)
+  fun mergeEntries log start entries =
+    let
+      fun go (_, [], _) = log
+        | go (i, es, []) = overwriteFrom log i es
+        | go (i, es as (e : entry) :: es', (x : entry) :: xs) =
+            if #term e = #term x then go (i + 1, es', xs)
+            else overwriteFrom log i es
+    in
+      go (start, entries, slice log (start, start + List.length entries - 1))
+    end
 
   (* §5.3 of the paper. Returns (newLog, success, matchIdx, newCommit). *)
   fun handleAppendEntries log
@@ -334,30 +358,60 @@ struct
         orelse termAt log prevLogIndex = prevLogTerm
     in
       if not consistent then
-        (log, false, Int.max (0, prevLogIndex - 1), 0)
+        (log, false, rejectIdx (log, prevLogIndex), 0)
       else
         let
-          val newLog =
-            if List.null entries then log
-            else
-              let
-                val startIdx = prevLogIndex + 1
-                val renumbered =
-                  ListPair.map
-                    (fn (e, j) =>
-                       {index = startIdx + j, term = #term e, data = #data e})
-                    (entries, List.tabulate (List.length entries, fn i => i))
-              in
-                overwriteFrom log startIdx renumbered
-              end
-          val newMatchIdx =
-            if List.null entries then prevLogIndex
-            else prevLogIndex + List.length entries
-          val newCommit = Int.min (leaderCommit, lastIndex newLog)
+          val newLog = mergeEntries log (prevLogIndex + 1) entries
+          (* Entries past this index are not known to match the leader's log,
+             so they are neither acknowledged nor committed (step 5). *)
+          val newMatchIdx = prevLogIndex + List.length entries
+          val newCommit = Int.min (leaderCommit, newMatchIdx)
         in
           (newLog, true, newMatchIdx, newCommit)
         end
     end
+
+  (* ---- Leader commit advancement ---- *)
+
+  (* Commit the highest index stored on a majority (self included), provided it
+     holds an entry of the current term. *)
+  fun advanceCommit (s : state) =
+    let
+      val stored =
+        lastIndex (#log s)
+        :: List.map (fn (_, {matchIndex, ...} : peerState) => matchIndex) (#peersState s)
+      val quorum = majority (List.length (#peers s) + 1)
+      fun onMajority i =
+        List.length (List.filter (fn m => m >= i) stored) >= quorum
+      val n = List.foldl Int.max 0 (List.filter onMajority stored)
+    in
+      if n > #commitIndex s andalso termAt (#log s) n = #currentTerm s
+      then setCommitIndex s n
+      else s
+    end
+
+  (* A follower stores through `matchIdx`. Acks can arrive late or twice, so
+     matchIndex never moves back; acks from outside the cluster or for entries
+     the leader does not have are ignored. *)
+  fun applyAppendResp (s, peerId, matchIdx) =
+    if #role s <> Leader orelse not (isPeer s peerId)
+       orelse matchIdx < 0 orelse matchIdx > lastIndex (#log s) then s
+    else
+      advanceCommit
+        (updPeer s peerId
+           (fn {matchIndex, ...} =>
+              let val m = Int.max (matchIndex, matchIdx)
+              in {nextIndex = m + 1, matchIndex = m} end))
+
+  (* A follower rejected the consistency check: retry from an earlier index on
+     the next heartbeat, at once from the follower's own hint if it is lower. *)
+  fun backUpPeer (s, peerId, matchIdx) =
+    if not (isPeer s peerId) then s
+    else
+      updPeer s peerId
+        (fn {nextIndex, matchIndex} =>
+           { nextIndex = Int.max (1, Int.min (nextIndex - 2, matchIdx) + 1)
+           , matchIndex = matchIndex })
 
   (* ---- step ---- *)
 
@@ -410,15 +464,20 @@ struct
                  Follower)
               NONE
           , [] )
-        else if #role s = Candidate andalso term = #currentTerm s andalso granted then
+        else if #role s = Candidate andalso term = #currentTerm s andalso granted
+                andalso (senderId < 0
+                         orelse (isPeer s senderId
+                                 andalso not (hasVoteFrom s senderId)))
+        then
+          (* Each peer counts once. `step` passes no sender, so votes that
+             arrive through it cannot be told apart and all count. *)
           let
-            val newVotes = #votes s + 1
+            val votesFrom = senderId :: #votesFrom s
             val n = List.length (#peers s) + 1
+            val s1 = setVotesFrom s votesFrom
           in
-            if newVotes >= majority n then
-              becomeLeader (setVotes s newVotes)
-            else
-              ( setVotes s newVotes, [] )
+            if List.length votesFrom >= majority n then becomeLeader s1
+            else (s1, [])
           end
         else (s, [])
 
@@ -427,7 +486,7 @@ struct
         if term < #currentTerm s then
           (s, [AppendEntriesResp
                  {term = #currentTerm s, success = false,
-                  matchIdx = Int.max (0, prevLogIndex)}])
+                  matchIdx = rejectIdx (#log s, prevLogIndex)}])
         else
           let
             val s1 =
@@ -467,8 +526,10 @@ struct
                  Follower)
               NONE
           , [] )
-        else if #role s = Leader andalso term = #currentTerm s andalso success then
-          (applyAppendResp (s, senderId, matchIdx), [])
+        else if #role s = Leader andalso term = #currentTerm s then
+          ( if success then applyAppendResp (s, senderId, matchIdx)
+            else backUpPeer (s, senderId, matchIdx)
+          , [] )
         else
           (s, [])
 
@@ -479,35 +540,13 @@ struct
                 val newLog = append (#log s) (#currentTerm s, data)
                 val newIdx = lastIndex newLog
               in
-                ( setLog s newLog
+                ( advanceCommit (setLog s newLog)
                 , [ClientResp {index = newIdx, ok = true}] )
               end
           | _ =>
               (s, [ClientResp {index = 0, ok = false}]))
 
     | ClientResp _ => (s, [])
-
-  (* ---- Leader commit advancement ---- *)
-
-  and applyAppendResp (s, peerId, matchIdx) =
-    if #role s <> Leader orelse peerId < 0 then s
-    else
-      let
-        val s1 = updPeer s peerId
-                    (fn v => {nextIndex = matchIdx + 1, matchIndex = matchIdx})
-        (* Replicated count for `matchIdx`: self + peers with matchIndex >= matchIdx. *)
-        val repl =
-          1 + List.length
-                (List.filter (fn (_, {matchIndex, ...}) =>
-                                matchIndex >= matchIdx) (#peersState s1))
-        val n = List.length (#peers s1) + 1
-      in
-        if repl >= majority n
-           andalso matchIdx > #commitIndex s1
-           andalso termAt (#log s1) matchIdx = #currentTerm s1 then
-          setCommitIndex s1 matchIdx
-        else s1
-      end
 
   (* ---- tick ---- *)
 

@@ -72,7 +72,8 @@ sig
       AppendEntriesResp of
         { term     : int
         , success  : bool
-        , matchIdx : int }            (* last index stored, even on failure *)
+        , matchIdx : int }            (* last index known to match the leader;
+                                         on failure, the last that still could *)
     | (* Candidate -> peer: solicit a vote. *)
       RequestVote of
         { term         : int
@@ -123,13 +124,19 @@ sig
 
   (* Variant of `step` that also takes the sender id of the inbound message.
      This is required for `AppendEntriesResp`, which needs to update the
-     per-peer matchIndex of the responding follower. For all other message
-     kinds `senderId` is ignored. *)
+     per-peer bookkeeping of the responding follower: a success raises its
+     matchIndex, a failure lowers its nextIndex so that the next heartbeat
+     retries from an earlier entry. It is also needed for `RequestVoteResp` to
+     count each peer's vote once; `step` has no sender, so it counts every
+     granted vote it is given. In both cases a sender outside the peer list is
+     ignored. For all other message kinds `senderId` is ignored. *)
   val stepSender : state * int * msg -> state * msg list
 
-  (* Explicitly record a follower's `matchIndex` and advance `commitIndex`
-     if a majority of peers now match an entry from the leader's current
-     term. Returns the updated state (no outbound messages). *)
+  (* Explicitly record a follower's `matchIndex` and advance `commitIndex` to
+     the highest index stored on a majority, if that entry is from the leader's
+     current term. A `matchIndex` never decreases; an unknown peer or an index
+     outside the leader's log is ignored. Returns the updated state (no
+     outbound messages). *)
   val applyAppendResp : state * int * int -> state
 
   (* ---- Timer ---- *)

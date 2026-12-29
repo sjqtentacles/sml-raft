@@ -174,6 +174,138 @@ struct
       val () = checkBool "still candidate after 2 denials" (true, isCandidate c2)
       (* No leader emerged: still candidate, never became Leader. *)
       val () = checkBool "no leader after split vote" (true, not (isLeader c2))
+
+      fun ent (i, t, d) = {index = i, term = t, data = d}
+      fun ae (t, prevIdx, prevTm, es, commit) =
+        Raft.AppendEntries
+          { term = t, leaderId = 0, prevLogIndex = prevIdx, prevLogTerm = prevTm
+          , entries = es, leaderCommit = commit }
+      fun lastOf s = Raft.lastIndex (Raft.logOf s)
+      fun terms s =
+        List.map (fn {term, ...} => term) (Raft.toList (Raft.logOf s))
+      fun isResp (ok, m) [Raft.AppendEntriesResp {success, matchIdx, ...}] =
+            success = ok andalso matchIdx = m
+        | isResp _ _ = false
+
+      val () = section "duplicate and delayed AppendEntries"
+      val abc = [ent (1, 1, "a"), ent (2, 1, "b"), ent (3, 1, "c")]
+      val (d1, _) = Raft.step (fresh, ae (1, 0, 0, abc, 3))
+      val () = checkInt "follower commits 3" (3, Raft.commitIndexOf d1)
+      val (d2, r2) = Raft.step (d1, ae (1, 0, 0, [ent (1, 1, "a")], 0))
+      val () = checkInt "older message keeps the log" (3, lastOf d2)
+      val () = checkInt "older message keeps the commit" (3, Raft.commitIndexOf d2)
+      val () = checkBool "acks only what it carried" (true, isResp (true, 1) r2)
+      val (d3, _) = Raft.step (d1, ae (1, 0, 0, abc, 3))
+      val () = checkInt "exact duplicate keeps the log" (3, lastOf d3)
+      val (d4, _) = Raft.step (d1, ae (1, 1, 1,
+                      [ent (2, 1, "b"), ent (3, 1, "c"), ent (4, 1, "d")], 3))
+      val () = checkIntList "overlap appends only the new entry" ([1, 1, 1, 1], terms d4)
+      val (d5, _) = Raft.step (fresh, ae (1, 0, 0, abc, 0))
+      val (d6, _) = Raft.step (d5, ae (2, 0, 0, [ent (1, 1, "a"), ent (2, 2, "B")], 0))
+      val () = checkIntList "truncates at the first conflict" ([1, 2], terms d6)
+
+      val () = section "follower commit stops at the last new entry"
+      val (e1, _) = Raft.step (fresh, ae (1, 0, 0, [ent (1, 1, "a"), ent (2, 1, "x")], 0))
+      val (e2, _) = Raft.step (e1, ae (2, 1, 1, [], 2))
+      val () = checkInt "unverified tail is not committed" (1, Raft.commitIndexOf e2)
+      val (e3, _) = Raft.step (e1, ae (2, 1, 1, [ent (2, 2, "y")], 2))
+      val () = checkInt "last new entry is committed" (2, Raft.commitIndexOf e3)
+
+      val () = section "votes are counted per peer"
+      val grant = Raft.RequestVoteResp {term = 1, granted = true}
+      val (v1, _) = Raft.stepSender (s1, 1, grant)
+      val (v2, vm2) = Raft.stepSender (v1, 1, grant)
+      val () = checkBool "duplicate vote: still candidate" (true, isCandidate v2)
+      val () = checkInt "duplicate vote: nothing sent" (0, List.length vm2)
+      val () = checkBool "vote from a stranger ignored" (true,
+        isCandidate (#1 (Raft.stepSender (v1, 99, grant))))
+      val () = checkBool "own vote not counted twice" (true,
+        isCandidate (#1 (Raft.stepSender (v1, 0, grant))))
+      val () = checkBool "second peer completes the majority" (true,
+        isLeader (#1 (Raft.stepSender (v2, 2, grant))))
+      val () = checkBool "votes through step still count" (true,
+        isLeader (#1 (Raft.step (#1 (Raft.step (s1, grant)), grant))))
+
+      val () = section "acks: quorum, order and bounds"
+      fun request (s, d) = #1 (Raft.step (s, Raft.ClientRequest {data = d}))
+      val lead3 = List.foldl (fn (d, s) => request (s, d)) s3 ["a", "b", "c"]
+      fun ack (p, m, s) =
+        #1 (Raft.stepSender
+              (s, p, Raft.AppendEntriesResp {term = 1, success = true, matchIdx = m}))
+        handle Overflow => s3   (* a crash shows up as a wrong value below *)
+      fun peer1 s =
+        case List.find (fn (p, _) => p = 1) (Raft.peersStateOf s) of
+            SOME (_, {nextIndex, matchIndex}) => [nextIndex, matchIndex]
+          | NONE => []
+      val a1 = ack (1, 1, lead3)
+      val () = checkInt "ack from a stranger does not count" (0,
+        Raft.commitIndexOf (ack (99, 1, a1)))
+      val () = checkInt "ack from itself does not count" (0,
+        Raft.commitIndexOf (ack (0, 1, a1)))
+      val () = checkInt "stranger not added to peersState" (4,
+        List.length (Raft.peersStateOf (ack (99, 1, a1))))
+      val () = checkInt "applyAppendResp ignores a stranger" (0,
+        Raft.commitIndexOf (Raft.applyAppendResp (a1, 99, 1)))
+      val () = checkInt "acks 1 and 3 commit index 1" (1,
+        Raft.commitIndexOf (ack (2, 3, a1)))
+      val () = checkInt "acks 3 and 1 commit index 1" (1,
+        Raft.commitIndexOf (ack (2, 1, ack (1, 3, lead3))))
+      val () = checkInt "acks 3 and 3 commit index 3" (3,
+        Raft.commitIndexOf (ack (2, 3, ack (1, 3, lead3))))
+      val () = checkIntList "reordered older ack ignored" ([4, 3],
+        peer1 (ack (1, 1, ack (1, 3, lead3))))
+      val () = checkIntList "ack past the leader's log ignored" ([1, 0],
+        peer1 (ack (1, 4, lead3)))
+      val () = checkIntList "negative ack ignored" ([1, 0], peer1 (ack (1, ~5, lead3)))
+      val () = checkIntList "ack at maxInt ignored" ([1, 0],
+        peer1 (ack (1, 1073741823 + 1073741824, lead3)))
+
+      val () = section "earlier-term entry is not committed by count"
+      (* Node 0 holds three term-1 entries, then is elected at a later term. *)
+      val (o0, _) = Raft.step (Raft.init cfg 0 [1, 2] 0w42, ae (1, 0, 0, abc, 0))
+      val (o1, _) = tickUntilCandidate (o0, 10)
+      val t2 = Raft.currentTermOf o1
+      val (o2, beats) = Raft.stepSender
+        (o1, 1, Raft.RequestVoteResp {term = t2, granted = true})
+      val () = checkBool "elected with an earlier-term log" (true, isLeader o2)
+      val o3 = Raft.applyAppendResp (o2, 1, 3)
+      val () = checkInt "majority on a term-1 entry: no commit" (0, Raft.commitIndexOf o3)
+      val o4 = Raft.applyAppendResp (request (o3, "d"), 1, 4)
+      val () = checkInt "term-2 entry commits the prefix too" (4, Raft.commitIndexOf o4)
+
+      val () = section "lagging follower catches up"
+      fun rounds (0, l, f, _) = (l, f)
+        | rounds (n, l, f, m) =
+            let
+              val (f', reply) = Raft.step (f, m)
+              val (l', _) = Raft.stepSender (l, 1, List.hd reply)
+              val (l'', ms) = Raft.tick cfg l'
+            in rounds (n - 1, l'', f', List.hd ms) end
+      val empty = Raft.init cfg 1 [0, 2] 0w9
+      val (_, r0) = Raft.step (empty, List.hd beats)
+      val () = checkBool "empty follower rejects, reports 0" (true, isResp (false, 0) r0)
+      val (g1, h1) = rounds (3, o2, empty, List.hd beats)
+      val () = checkIntList "empty follower has the whole log" ([1, 1, 1], terms h1)
+      val () = checkIntList "leader records it" ([4, 3], peer1 g1)
+      val (dv, _) = Raft.step (empty, ae (1, 0, 0,
+                      [ent (1, 1, "a"), ent (2, 0, "q"), ent (3, 0, "r"), ent (4, 0, "s")], 0))
+      val (_, h2) = rounds (5, o2, dv, List.hd beats)
+      val () = checkIntList "divergent follower converges" ([1, 1, 1], terms h2)
+      fun reject (m, s) =
+        #1 (Raft.stepSender
+              (s, 1, Raft.AppendEntriesResp {term = t2, success = false, matchIdx = m}))
+      val () = checkIntList "rejection steps back at least one" ([3, 0], peer1 (reject (99, o2)))
+      val () = checkIntList "nextIndex stays positive" ([1, 0],
+        peer1 (reject (~7, reject (0, o2))))
+
+      val () = section "single-node cluster"
+      fun ticks (0, s) = s
+        | ticks (n, s) = ticks (n - 1, #1 (Raft.tick cfg s))
+      val n1 = ticks (20, Raft.init cfg 0 [] 0w42)
+      val () = checkBool "elects itself" (true, isLeader n1)
+      val () = checkInt "in the first term" (1, Raft.currentTermOf n1)
+      val n2 = request (n1, "x")
+      val () = checkInt "commits alone" (1, Raft.commitIndexOf n2)
     in
       ()
     end

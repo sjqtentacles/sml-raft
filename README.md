@@ -114,6 +114,9 @@ make clean
 - Log conflict: a follower overwrites a conflicting tail while preserving
   the matching prefix.
 - Split vote: denials leave the node a Candidate; no leader emerges.
+- Duplicated, reordered and foreign messages: AppendEntries, votes and acks.
+- Catch-up of a lagging or divergent follower after a leader change.
+- Single-node cluster: elects itself and commits alone.
 
 ## Installing with smlpkg
 
