@@ -211,6 +211,27 @@ struct
       val (e3, _) = Raft.step (e1, ae (2, 1, 1, [ent (2, 2, "y")], 2))
       val () = checkInt "last new entry is committed" (2, Raft.commitIndexOf e3)
 
+      val () = section "previous entry must exist"
+      val minInt = ~1073741824 - 1073741824
+      fun refuses name (s, prevIdx, m) =
+        let
+          val (s', r) = Raft.step (s, ae (1, prevIdx, 0, [ent (prevIdx, 1, "x")], 9))
+        in
+          checkBool (name ^ ": rejected") (true, isResp (false, m) r);
+          checkInt (name ^ ": log unchanged") (lastOf s, lastOf s');
+          checkInt (name ^ ": nothing committed")
+            (Raft.commitIndexOf s, Raft.commitIndexOf s')
+        end
+        handle Overflow => checkBool (name ^ ": no Overflow") (true, false)
+      val () = refuses "gap after an empty log" (fresh, 5, 0)
+      val () = refuses "one past an empty log" (fresh, 1, 0)
+      val () = refuses "gap after three entries" (d5, 5, 3)
+      val () = refuses "one past three entries" (d5, 4, 3)
+      val () = refuses "negative" (fresh, ~1, 0)
+      val () = refuses "most negative" (fresh, minInt, 0)
+      val (p1, _) = Raft.step (d5, ae (1, 3, 1, [ent (4, 1, "d")], 0))
+      val () = checkInt "the last entry itself is accepted" (4, lastOf p1)
+
       val () = section "votes are counted per peer"
       val grant = Raft.RequestVoteResp {term = 1, granted = true}
       val (v1, _) = Raft.stepSender (s1, 1, grant)
@@ -306,6 +327,27 @@ struct
       val () = checkInt "in the first term" (1, Raft.currentTermOf n1)
       val n2 = request (n1, "x")
       val () = checkInt "commits alone" (1, Raft.commitIndexOf n2)
+
+      val () = section "a refused vote does not restart the election timer"
+      val cfg5 = {clusterSize = 3, electionMin = 5, electionMax = 5, heartbeatTicks = 1}
+      fun ticks5 (0, s) = s
+        | ticks5 (n, s) = ticks5 (n - 1, #1 (Raft.tick cfg5 s))
+      (* one entry of term 1 in the log, and four of the five ticks gone *)
+      val r0 = ticks5 (4, #1 (Raft.step (Raft.init cfg5 0 [1, 2] 0w42,
+                                         ae (1, 0, 0, [ent (1, 1, "a")], 0))))
+      fun askVote (lastIdx, lastTm) =
+        #1 (Raft.stepSender (r0, 1, Raft.RequestVote
+              {term = 2, candidateId = 1, lastLogIndex = lastIdx, lastLogTerm = lastTm}))
+      val refused = askVote (0, 0)
+      val () = checkBool "older log: refused" (true, Raft.votedForOf refused = NONE)
+      val () = checkInt "the higher term is adopted" (2, Raft.currentTermOf refused)
+      val () = checkBool "the fifth tick starts an election" (true,
+        isCandidate (ticks5 (1, refused)))
+      val given = askVote (1, 1)
+      val () = checkBool "same log: granted" (true, Raft.votedForOf given = SOME 1)
+      val () = checkBool "a granted vote restarts the timer" (false,
+        isCandidate (ticks5 (4, given)))
+      val () = checkBool "for five ticks" (true, isCandidate (ticks5 (5, given)))
     in
       ()
     end

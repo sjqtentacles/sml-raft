@@ -333,7 +333,8 @@ struct
   (* Index a follower reports when it rejects an AppendEntries: the last entry
      that could still match the leader's log. *)
   fun rejectIdx (log, prevLogIndex) =
-    Int.max (0, Int.min (lastIndex log, prevLogIndex - 1))
+    if prevLogIndex <= 0 then 0
+    else Int.min (lastIndex log, prevLogIndex - 1)
 
   (* Figure 2, receiver steps 3-4: skip the new entries already present with the
      same term, truncate at the first conflict, append what is left. A
@@ -353,9 +354,11 @@ struct
   fun handleAppendEntries log
         {term, leaderId, prevLogIndex, prevLogTerm, entries, leaderCommit} =
     let
+      (* `termAt` is 0 where there is no entry, so the index is checked too *)
       val consistent =
         prevLogIndex = 0
-        orelse termAt log prevLogIndex = prevLogTerm
+        orelse (prevLogIndex > 0 andalso prevLogIndex <= lastIndex log
+                andalso termAt log prevLogIndex = prevLogTerm)
     in
       if not consistent then
         (log, false, rejectIdx (log, prevLogIndex), 0)
@@ -426,14 +429,9 @@ struct
         else
           let
             val s1 =
+              (* the election timer restarts only if the vote is granted, below *)
               if term > #currentTerm s then
-                setVotedFor
-                  (setRole
-                     (setCurrentTerm
-                        (setElectionTimer s 0)
-                        term)
-                     Follower)
-                  NONE
+                setVotedFor (setRole (setCurrentTerm s term) Follower) NONE
               else s
             val canVote =
               case #votedFor s1 of
